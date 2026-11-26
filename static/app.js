@@ -123,6 +123,7 @@ const els = {
     resultTitle: document.getElementById('result-title'),
     startBtn: document.getElementById('start-btn'),
     retryBtn: document.getElementById('retry-btn'),
+    parseCurlBtn: document.getElementById('parse-curl-btn'),
     editBtn: document.getElementById('edit-btn'),
     copyBtn: document.getElementById('copy-btn'),
     downloadBtn: document.getElementById('download-btn'),
@@ -213,6 +214,7 @@ function setupEventListeners() {
         processActiveTask();
     });
     els.retryBtn?.addEventListener('click', retryFailedBatches);
+    els.parseCurlBtn?.addEventListener('click', copyActiveParseCurl);
     els.editBtn?.addEventListener('click', startMarkdownEdit);
     els.copyBtn.addEventListener('click', copyActiveResult);
     els.downloadBtn.addEventListener('click', downloadActiveTask);
@@ -299,7 +301,7 @@ function refreshLanguageSensitiveUi() {
 
     if (task) {
         els.sourceMeta.textContent = taskSourceMeta(task);
-        els.resultTitle.textContent = resultPaneTitle(task);
+        setResultTitle(resultPaneTitle(task), resultTitleStatus(task));
         renderResultPane(task);
     } else if (!isProcessing) {
         els.sourceTitle.textContent = t('等待上传文件');
@@ -570,7 +572,7 @@ function startModelRuntimePolling() {
         loadModelRuntime({ silent: true }).catch((error) => {
             console.warn('Model runtime polling failed', error);
         });
-    }, 2500);
+    }, 30000);
 }
 
 async function loadModelRuntime({ silent = false } = {}) {
@@ -1202,7 +1204,9 @@ function updateActiveModelDisplay(task = null) {
     els.statusDot.className = modelRuntimeDotClass(selectedModel.id);
     els.statusText.textContent = modelRuntimeStatusText(selectedModel);
     els.statusText.title = modelRuntimeFailureDetail(selectedModel.id);
-    els.activeModelName.textContent = modelShortName(resultModel);
+    const resultModelLabel = modelShortName(resultModel);
+    els.activeModelName.textContent = resultModelLabel;
+    els.activeModelName.title = resultModelLabel;
     renderGpuPreflightPanel();
     const ovisPanel = document.getElementById('ovis-document-hint');
     if (ovisPanel) ovisPanel.hidden = selectedModel.id !== OVIS_OCR_MODEL_ID || selectedModel.managed === false;
@@ -1345,7 +1349,7 @@ async function ensureTaskLoaded(taskId) {
 
     els.sourceTitle.textContent = task.name || t('正在加载任务');
     els.sourceMeta.textContent = t('正在加载本地任务详情...');
-    els.resultTitle.textContent = t('正在加载');
+    setResultTitle(t('正在加载'), 'running');
     els.markdownView.innerHTML = `<div class="empty-result">${escapeHtml(t('正在加载任务详情...'))}</div>`;
     els.jsonView.textContent = '';
     updateActionState(null);
@@ -1436,7 +1440,7 @@ function showIncomingFileState(fileList) {
     els.pdfControls.classList.add('hidden');
     els.sourceViewer.innerHTML = `<div class="empty-result">${escapeHtml(t('正在读取文件，请稍候...'))}</div>`;
     els.sourceViewer.scrollTop = 0;
-    els.resultTitle.textContent = t('准备解析');
+    setResultTitle(t('准备解析'));
     els.markdownView.innerHTML = `<div class="empty-result">${escapeHtml(t('正在读取新文件，解析结果会显示在这里。'))}</div>`;
     els.jsonView.textContent = '';
 }
@@ -1666,7 +1670,7 @@ async function selectTask(taskId) {
         console.error(error);
         els.sourceTitle.textContent = t('任务加载失败');
         els.sourceMeta.textContent = '';
-        els.resultTitle.textContent = t('加载失败');
+        setResultTitle(t('加载失败'), 'error');
         els.markdownView.textContent = error.message || t('任务详情加载失败');
         updateActionState(null);
         return;
@@ -1677,7 +1681,7 @@ async function selectTask(taskId) {
     updateActiveModelDisplay(task);
     els.sourceTitle.textContent = task.name;
     els.sourceMeta.textContent = taskSourceMeta(task);
-    els.resultTitle.textContent = resultPaneTitle(task);
+    setResultTitle(resultPaneTitle(task), resultTitleStatus(task));
     const deferPPOCRVisualResult = isPPOCRVisualTask(task) && task.sourceKind !== 'image';
     if (!deferPPOCRVisualResult) {
         renderResultPane(task);
@@ -1905,7 +1909,7 @@ function renderResultPane(task, { deferJson = false, preserveScroll = true } = {
         updateResultViewLabels(null);
         syncResultMode(null);
         showResultView('markdown');
-        els.resultTitle.textContent = t('解析结果');
+        setResultTitle(t('解析结果'));
         els.markdownView.innerHTML = `<div class="empty-result">${escapeHtml(t('选择左侧任务，或上传一个新文件开始解析。'))}</div>`;
         els.jsonView.textContent = '';
         return;
@@ -1921,7 +1925,7 @@ function renderResultPane(task, { deferJson = false, preserveScroll = true } = {
         resetResultScrollPositions();
     }
 
-    els.resultTitle.textContent = resultPaneTitle(task);
+    setResultTitle(resultPaneTitle(task), resultTitleStatus(task));
     updateResultViewLabels(task);
     syncResultMode(task);
 
@@ -2387,6 +2391,36 @@ async function writeClipboardText(text) {
     textarea.remove();
     if (!copied) {
         throw new Error('copy command failed');
+    }
+}
+
+async function copyActiveParseCurl() {
+    const task = getActiveTask();
+    const button = els.parseCurlBtn;
+    if (!task?.id || !button) return;
+    const original = button.textContent;
+    try {
+        const response = await apiFetch(`${API_BASE}/tasks/${encodeURIComponent(task.id)}/parse-curl`);
+        if (!response.ok) {
+            throw new Error(await responseErrorText(response));
+        }
+        const data = await response.json();
+        const curl = data?.curl;
+        if (!curl || typeof curl !== 'string') {
+            throw new Error(t('未生成 curl'));
+        }
+        await writeClipboardText(curl);
+        button.textContent = 'get-curl ✓';
+        window.setTimeout(() => {
+            button.textContent = 'get-curl';
+        }, 1200);
+    } catch (error) {
+        console.error(error);
+        button.textContent = 'get-curl ✗';
+        window.setTimeout(() => {
+            button.textContent = 'get-curl';
+        }, 1500);
+        alert(error.message || t('获取解析 curl 失败'));
     }
 }
 
@@ -3599,6 +3633,7 @@ function updateActionState(task) {
         );
     }
     const canCancel = Boolean(activeOcrAbortController && processingTaskId === task?.id);
+    els.startBtn.classList.toggle('is-stop', canCancel);
     els.startBtn.disabled = canCancel
         ? false
         : !task
@@ -3653,6 +3688,12 @@ function updateActionState(task) {
             ? t('{count} 个失败批次可单独重试', { count: failedCount })
             : '';
     }
+    if (els.parseCurlBtn) {
+        els.parseCurlBtn.disabled = !task?.id;
+        els.parseCurlBtn.title = task?.id
+            ? t('复制可复现的解析 curl')
+            : t('请先选择任务');
+    }
     const startLabel = startButtonLabel(task);
     const showProcessing = (isProcessing && task?.status === 'processing') || modelStarting;
     const startButtonHtml = canCancel
@@ -3706,7 +3747,7 @@ function startButtonLabel(task) {
     if (!task) return t('开始解析');
     const taskModel = getTaskActionModel(task);
     if (isModelRuntimeMissing(taskModel.id)) return t('下载并部署模型');
-    if (!isModelRuntimeReady(taskModel.id)) return t('启动模型并解析');
+    if (!isModelRuntimeReady(taskModel.id)) return t('解析');
     if (task.status === 'completed') return t('重新解析');
     if (task.status === 'error') return t('重试解析');
     if (shouldResumeTask(task)) return t('继续解析');
@@ -5577,6 +5618,19 @@ function statusText(task) {
     if (shouldResumeTask(task)) return t('{done}/{total} 可继续', { done: donePages, total: task.pageCount || 1 });
     if (task.status === 'error') return t('失败');
     return t('待解析');
+}
+
+function resultTitleStatus(task) {
+    if (!task) return '';
+    if (task.status === 'error') return 'error';
+    if (task.status === 'processing') return 'running';
+    return '';
+}
+
+function setResultTitle(text, status = '') {
+    els.resultTitle.textContent = text;
+    if (status) els.resultTitle.dataset.status = status;
+    else delete els.resultTitle.dataset.status;
 }
 
 function resultPaneTitle(task) {

@@ -307,6 +307,7 @@ svg {
 .new-task-button,
 .primary-button,
 .secondary-button,
+.ghost-button,
 .icon-button {
     border: 0;
     cursor: pointer;
@@ -360,7 +361,23 @@ svg {
     background: #dce7ff;
 }
 
+.ghost-button {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 6px;
+    color: var(--text);
+    background: transparent;
+    font-weight: 600;
+}
+
+.ghost-button:hover {
+    color: var(--brand);
+    background: var(--brand-soft);
+}
+
 .secondary-button:disabled,
+.ghost-button:disabled,
+.primary-button:disabled,
 .icon-button:disabled {
     opacity: .45;
     cursor: not-allowed;
@@ -708,57 +725,128 @@ svg {
 .model-name {
     display: inline-flex;
     align-items: center;
-    height: 18px;
-    padding: 0 6px;
-    margin-left: 6px;
-    color: var(--brand);
-    border-radius: 4px;
-    background: var(--brand-soft);
-    font-weight: 700;
+    min-width: 0;
+    max-width: 100%;
+    height: 20px;
+    padding: 0 8px;
+    overflow: hidden;
+    color: var(--brand-strong);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel-soft);
+    font-size: 12px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .result-header {
     height: auto;
-    min-height: 78px;
+    min-height: 0;
     flex: 0 0 auto;
     display: flex;
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
-    gap: 1px;
-    padding: 4px 16px 0;
+    gap: 8px;
+    padding: 12px 16px 0;
 }
 
 .result-header-main {
     min-width: 0;
-    min-height: 32px;
+    min-height: 0;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
 }
 
 .result-heading {
     min-width: 0;
+    max-width: 100%;
 }
 
 .result-header .pane-kicker {
-    margin-bottom: 2px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    margin-bottom: 3px;
     line-height: 1.2;
 }
 
 .result-header h2 {
-    font-size: 14px;
-    line-height: 1.2;
+    font-size: 16px;
+    line-height: 1.25;
+}
+
+#result-title[data-status="error"] {
+    color: var(--danger);
+}
+
+#result-title[data-status="running"] {
+    color: var(--brand);
+}
+
+.result-toolbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    min-width: 0;
 }
 
 .result-actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px 12px;
     flex-wrap: wrap;
-    margin-left: auto;
+    margin-left: 0;
+}
+
+.result-action-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    max-width: 100%;
+}
+
+.result-actions .primary-button,
+.result-actions .secondary-button,
+.result-actions .ghost-button,
+.export-menu > summary {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-size: 13px;
+}
+
+.result-actions .primary-button {
+    font-weight: 600;
+    background: var(--brand);
+}
+
+.result-actions .primary-button:hover {
+    background: var(--brand-strong);
+}
+
+.result-actions .primary-button.is-stop {
+    color: #b42318;
+    background: #fee4e2;
+}
+
+.result-actions .primary-button.is-stop:hover {
+    background: #fecdca;
+}
+
+.result-actions .icon-button {
+    width: 30px;
+    height: 30px;
+}
+
+.result-actions svg {
+    width: 15px;
+    height: 15px;
 }
 
 .result-actions > *,
@@ -809,9 +897,11 @@ svg {
     border-radius: 10px;
     background: #fff;
     box-shadow: 0 14px 36px rgba(15, 23, 42, .16);
+    white-space: normal;
 }
 
 .export-menu-popover button {
+    display: block;
     width: 100%;
     padding: 9px 10px;
     border: 0;
@@ -820,6 +910,7 @@ svg {
     background: transparent;
     font: inherit;
     text-align: left;
+    white-space: nowrap;
     cursor: pointer;
 }
 
@@ -1094,51 +1185,56 @@ svg {
 .view-tabs {
     width: max-content;
     max-width: 100%;
-    height: 34px;
+    height: 36px;
     display: inline-flex;
-    align-items: center;
+    align-items: stretch;
     align-self: flex-start;
     gap: 2px;
-    padding: 2px;
-    background: var(--panel-soft);
-    border: 1px solid var(--line);
-    border-bottom: 0;
-    border-radius: 7px 7px 0 0;
+    margin-bottom: -1px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
 }
 
 .view-tab {
-    height: 28px;
+    height: auto;
     padding: 0 12px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 0;
     background: transparent;
-    color: var(--text);
+    color: var(--muted);
+    font-size: 13px;
     cursor: pointer;
+    box-shadow: inset 0 -2px 0 transparent;
+}
+
+.view-tab:hover {
+    color: var(--text);
 }
 
 .view-tab.active {
     color: var(--brand);
-    background: var(--brand-soft);
+    background: transparent;
     font-weight: 700;
+    box-shadow: inset 0 -2px 0 var(--brand);
 }
 
 .result-pane.ppocr-result-mode .view-tabs {
     position: static;
     z-index: 5;
-    height: 34px;
-    padding: 2px;
+    height: 36px;
+    padding: 0;
     overflow: visible;
-    border-bottom: 0;
+    border: 0;
+    background: transparent;
     transform: none;
 }
 
-.result-pane.ppocr-result-mode .view-tab {
-    height: 28px;
-    background: rgba(255, 255, 255, .9);
-}
-
+.result-pane.ppocr-result-mode .view-tab,
 .result-pane.ppocr-result-mode .view-tab.active {
-    background: var(--brand-soft);
+    height: auto;
+    background: transparent;
 }
 
 .result-viewer {
@@ -1665,7 +1761,7 @@ svg {
 
     .result-header {
         height: auto;
-        min-height: 108px;
+        min-height: 0;
         flex-basis: auto;
         align-items: stretch;
         gap: 8px;
@@ -1675,13 +1771,12 @@ svg {
     .result-header-main {
         width: 100%;
         align-items: flex-start;
-        flex-wrap: wrap;
     }
 
     .result-actions {
-        margin-left: auto;
+        margin-left: 0;
         flex-wrap: wrap;
-        justify-content: flex-end;
+        justify-content: flex-start;
     }
 
     .markdown-preview,
