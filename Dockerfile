@@ -20,11 +20,14 @@ COPY unlimited_ocr_adapter.py .
 COPY ovisocr2_adapter.py .
 COPY hpd_parsing_adapter.py .
 COPY navidc_ocr_adapter.py .
+COPY adapters/ ./adapters/
 COPY Dockerfile.ocr Dockerfile.unlimited-ocr Dockerfile.unlimited-ocr-sglang ./
 COPY Dockerfile.ovisocr2 ./
 COPY Dockerfile.hpd-parsing-adapter ./
 COPY Dockerfile.navidc-ocr ./
 COPY start-hpd-parsing.sh ./
+COPY start.sh ./
+COPY engines.example.json ./
 COPY static/ ./static/
 
 # Embed non-secret build provenance so comparison reports can identify the
@@ -33,7 +36,9 @@ ARG PANDOCR_APP_VERSION=0.2.0
 ARG PANDOCR_GIT_COMMIT=
 ENV PANDOCR_APP_VERSION=${PANDOCR_APP_VERSION} \
     PANDOCR_GIT_COMMIT=${PANDOCR_GIT_COMMIT} \
-    PANDOCR_DOCX_FORMULA_MODE=native
+    PANDOCR_DOCX_FORMULA_MODE=native \
+    PANDOCR_HOST=0.0.0.0 \
+    PANDOCR_PORT=8000
 
 EXPOSE 8000
 
