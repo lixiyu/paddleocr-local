@@ -22,7 +22,7 @@ class EngineConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$")
     label: str = Field(min_length=1, max_length=120)
-    protocol: Literal["openai", "paddle", "unified"]
+    protocol: Literal["openai", "paddle", "unified", "parser-file2md"]
     url: str
     model: str = ""
     apiKeyEnv: str = ""
@@ -207,7 +207,18 @@ async def openai_adapter(client, config, content, file_type, options):
     return document_result(pages)
 
 
-ADAPTERS = {"openai": openai_adapter, "paddle": document_adapter, "unified": document_adapter}
+def _load_parser_file2md_adapter():
+    # Keep parser-file2md implementation in adapters/ to avoid bloating this module.
+    from adapters.parser_file2md import parser_file2md_adapter
+    return parser_file2md_adapter
+
+
+ADAPTERS = {
+    "openai": openai_adapter,
+    "paddle": document_adapter,
+    "unified": document_adapter,
+    "parser-file2md": _load_parser_file2md_adapter(),
+}
 
 
 async def recognize(config, content, file_type, options):

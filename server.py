@@ -3125,6 +3125,38 @@ async def get_task(task_id: str):
     return task
 
 
+@app.get("/api/tasks/{task_id}/parse-curl")
+async def get_task_parse_curl(task_id: str, request: Request):
+    """Return copy-paste curl snippets for reproducing this task's OCR call."""
+    from adapters.parse_curl import build_parse_curl_text
+
+    path = task_file_path(task_id)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Task not found")
+    try:
+        task = await run_in_threadpool(read_task_file, path)
+    except (OSError, ValueError, json.JSONDecodeError) as err:
+        logger.warning("Failed to read task file %s: %s", path, err)
+        raise HTTPException(status_code=500, detail="Failed to read task")
+
+    model_id = task.get("modelId") or (ENGINE_SETTINGS.default if ENGINE_SETTINGS else None)
+    engine = EXTERNAL_ENGINES.get(model_id) if ENGINE_SETTINGS and model_id else None
+    source = task_source_path(task_id)
+    base_url = str(request.base_url).rstrip("/")
+    curl_text = build_parse_curl_text(
+        task=task,
+        base_url=base_url,
+        source_path=source if source.exists() else None,
+        engine=engine,
+    )
+    return {
+        "taskId": safe_task_id(task_id),
+        "modelId": model_id,
+        "protocol": getattr(engine, "protocol", None) if engine else None,
+        "curl": curl_text,
+    }
+
+
 ExportFormat = Literal["docx", "xlsx", "searchable-pdf"]
 TASK_EXPORT_METADATA = {
     "docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),

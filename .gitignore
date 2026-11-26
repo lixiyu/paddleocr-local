@@ -88,9 +88,22 @@ node_modules/
 Thumbs.db
 .DS_Store
 
-# Docker
+# Docker / local secrets
 .env
-engines.local.json
+.env.*
+!.env.example
 
+# External engine URLs (copy from engines.example.json)
+engines.local.json
+engines.local.json.*
+engines.local.json.bak*
+
+# Editor / local backup copies
+*.bak
+*.bak-*
+*.bak*
+
+# Local Python venv
+.venv/
 
 ollama_storage/

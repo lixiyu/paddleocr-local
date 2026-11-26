@@ -12,3 +12,4 @@ reportlab==4.4.9
 latex2mathml==3.81.0
 mathml2omml==0.0.2
 matplotlib==3.9.4
+minio==7.2.20
