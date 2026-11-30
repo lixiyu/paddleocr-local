@@ -18,15 +18,20 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+def join_base_path(base_url: str, path: str) -> str:
+    return base_url.rstrip("/") + "/" + path.lstrip("/")
+
+
 class EngineConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$")
     label: str = Field(min_length=1, max_length=120)
     protocol: Literal["openai", "paddle", "unified", "parser-file2md"]
-    url: str
+    baseUrl: str
+    apiPath: str
+    healthPath: str | None = None
     model: str = ""
     apiKeyEnv: str = ""
-    healthUrl: str | None = None
     timeout: float = Field(default=300, gt=0, le=7200, allow_inf_nan=False)
     maxTokens: int = Field(default=8192, ge=1, le=131072)
     prompt: str = "Recognize all text in this document image and return Markdown. Preserve tables and formulas."
@@ -34,17 +39,35 @@ class EngineConfig(BaseModel):
     maxPages: int = Field(default=50, ge=1, le=500)
     maxPixels: int = Field(default=20000000, ge=1, le=60000000)
 
+    @property
+    def url(self) -> str:
+        return join_base_path(self.baseUrl, self.apiPath)
+
+    @property
+    def healthUrl(self) -> str | None:
+        if self.healthPath is None:
+            return None
+        return join_base_path(self.baseUrl, self.healthPath)
+
     @model_validator(mode="after")
     def validate_connection(self):
-        for value in (self.url, self.healthUrl):
-            if value is None:
-                continue
-            parsed = urlsplit(value)
-            # Accessing port validates malformed and out-of-range ports now,
-            # instead of crashing the first recognition request.
-            parsed.port
-            if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.fragment:
-                raise ValueError("Service URLs must be HTTP(S), without credentials or fragments")
+        parsed = urlsplit(self.baseUrl)
+        # Accessing port validates malformed and out-of-range ports now,
+        # instead of crashing the first recognition request.
+        parsed.port
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.fragment
+            or parsed.query
+        ):
+            raise ValueError("baseUrl must be HTTP(S) host root, without credentials, query, or fragments")
+        if not self.apiPath.startswith("/"):
+            raise ValueError("apiPath must start with '/'")
+        if self.healthPath is not None and not self.healthPath.startswith("/"):
+            raise ValueError("healthPath must start with '/'")
         if self.protocol == "openai" and not self.model.strip():
             raise ValueError("OpenAI-compatible engines require a model name")
         return self
@@ -57,10 +80,16 @@ class EngineConfig(BaseModel):
             raise HTTPException(503, "OCR service API key environment variable is not set")
         return {"Authorization": f"Bearer {key}"}
 
+    def display_label(self) -> str:
+        host = urlsplit(self.baseUrl).netloc
+        return f"{self.label} ({host})" if host else self.label
+
     def public(self):
-        # Connection URLs and credentials are deliberately server-side only.
+        # Full service paths and credentials stay server-side; only host:port
+        # is appended to the label for the model picker.
+        label = self.display_label()
         return {
-            "id": self.id, "name": self.model or self.label, "label": self.label,
+            "id": self.id, "name": self.model or label, "label": label,
             "kind": "document_parsing", "endpoint": "/api/parse",
             "managed": False, "protocol": self.protocol,
             "capabilities": {"pdf": True, "streaming": False,

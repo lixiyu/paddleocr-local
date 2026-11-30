@@ -38,15 +38,20 @@ instead of silently starting a local model. Keep the file under operator control
 
 | Field | Meaning |
 | --- | --- |
-| `id`, `label` | Stable selection ID and display name |
+| `id`, `label` | Stable selection ID and short display name (do not put host/IP in `label`) |
 | `protocol` | `openai`, `paddle`, or `unified` |
-| `url` | Complete HTTP(S) recognition endpoint, local or remote |
+| `baseUrl` | Service root, e.g. `http://127.0.0.1:8081` (no trailing slash required) |
+| `apiPath` | Recognition path on that host, e.g. `/layout-parsing` |
+| `healthPath` | Optional health path on the same host, e.g. `/health` |
 | `model` | Served model name; required for `openai`; optional upstream modelId for `unified` |
 | `apiKeyEnv` | Optional environment variable containing the upstream bearer token |
-| `healthUrl` | Optional health endpoint; a successful HTTP response means reachable |
 | `timeout` | Total recognition deadline in seconds, including all PDF pages; default 300 |
 | `prompt`, `maxTokens` | OpenAI vision instruction and output token limit |
 | `pdfDpi`, `maxPages`, `maxPixels` | OpenAI PDF rendering limits; defaults 150, 50, 20,000,000 |
+
+The recognition URL is `baseUrl + apiPath`; health checks use `baseUrl + healthPath`.
+Keep the host in `baseUrl` only once so API and health cannot drift to different IPs.
+The UI label is `label (host:port)` derived from `baseUrl`; write only the human name in `label`.
 
 For authenticated services, add `"apiKeyEnv": "MY_OCR_API_KEY"` to the engine
 and set that environment variable on the WebUI server. Credentials and service
@@ -54,7 +59,7 @@ URLs are never returned in the model catalog or stored in browser settings.
 `PANDOCR_API_TOKEN` continues to protect the WebUI itself; it is separate from
 the upstream token. URLs must not embed username/password credentials.
 
-With no `healthUrl`, the UI displays “API configured”: connectivity is checked
+With no `healthPath`, the UI displays “API configured”: connectivity is checked
 when recognition runs. This is not a claim that a model has been loaded.
 An offline health endpoint marks only its own service unavailable.
 

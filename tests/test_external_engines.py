@@ -21,7 +21,8 @@ import server
 def config(**changes):
     return engines.EngineConfig(**{
         "id": "vision", "label": "Vision", "protocol": "openai",
-        "url": "http://ocr.test/v1/chat/completions", "model": "vision-model", **changes,
+        "baseUrl": "http://ocr.test", "apiPath": "/v1/chat/completions",
+        "model": "vision-model", **changes,
     })
 
 
@@ -48,11 +49,17 @@ def test_config_validation_and_secret_redaction(tmp_path, monkeypatch):
     monkeypatch.setenv("TEST_OCR_KEY", "secret-value")
     engine = config(apiKeyEnv="TEST_OCR_KEY")
     assert engine.headers() == {"Authorization": "Bearer secret-value"}
-    assert "secret-value" not in json.dumps(engine.public())
-    assert "ocr.test" not in json.dumps(engine.public())
-    for changes in ({"url": "file:///tmp/foo"}, {"url": "http://user:pass@host"},
+    public = engine.public()
+    assert public["label"] == "Vision (ocr.test)"
+    assert "secret-value" not in json.dumps(public)
+    assert "/v1/chat/completions" not in json.dumps(public)
+    assert config().url == "http://ocr.test/v1/chat/completions"
+    assert config(healthPath="/health").healthUrl == "http://ocr.test/health"
+    for changes in ({"baseUrl": "file:///tmp/foo"}, {"baseUrl": "http://user:pass@host"},
                     {"model": ""}, {"timeout": 0}, {"protocol": "unknown"},
-                    {"url": "http://host:bad/ocr"}, {"url": "http://host:99999/ocr"}):
+                    {"baseUrl": "http://host:bad"}, {"baseUrl": "http://host:99999"},
+                    {"apiPath": "layout-parsing"}, {"healthPath": "health"},
+                    {"baseUrl": "http://host/ocr?x=1"}):
         with pytest.raises(ValidationError):
             config(**changes)
     path = tmp_path / "engines.json"
@@ -195,7 +202,7 @@ def test_external_catalog_parse_and_lifecycle_isolation(monkeypatch):
 def test_health_is_optional_and_independent(monkeypatch):
     assert asyncio.run(engines.engine_status(config()))["state"] == "configured"
     with transport(lambda request: httpx.Response(503)):
-        assert not asyncio.run(engines.engine_status(config(healthUrl="http://ocr.test/health")))["ready"]
+        assert not asyncio.run(engines.engine_status(config(healthPath="/health")))["ready"]
     monkeypatch.delenv("MISSING_OCR_KEY", raising=False)
     assert not asyncio.run(engines.engine_status(config(apiKeyEnv="MISSING_OCR_KEY")))["ready"]
 
