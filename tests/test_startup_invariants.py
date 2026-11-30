@@ -156,6 +156,14 @@ def test_browser_entrypoint_revalidates_code_and_escapes_legacy_cache_keys():
     app_version = re.search(r"\./app\.js\?v=(\d+)", bootstrap)
     assert bootstrap_version and int(bootstrap_version.group(1)) >= 3
     assert app_version and int(app_version.group(1)) >= 101
+    assert "iterator-polyfill.mjs" in bootstrap
+    assert "pdf.worker.bootstrap.mjs" in bootstrap
+    assert "pdf.worker.bootstrap.mjs" in read("static/app.js")
+    polyfill = read("static/vendor/pdfjs/iterator-polyfill.mjs")
+    assert "globalThis.Iterator" in polyfill
+    worker_bootstrap = read("static/vendor/pdfjs/pdf.worker.bootstrap.mjs")
+    assert "iterator-polyfill.mjs" in worker_bootstrap
+    assert "pdf.worker.min.mjs" in worker_bootstrap
     for asset_path in (
         "/static/app.js",
         "/static/bootstrap.mjs",

@@ -146,7 +146,7 @@ const els = {
 };
 
 async function initializeApp() {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = '/static/vendor/pdfjs/pdf.worker.min.mjs';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = '/static/vendor/pdfjs/pdf.worker.bootstrap.mjs';
     initLanguage();
     initPdfBatchSizeSetting();
     setupEventListeners();
