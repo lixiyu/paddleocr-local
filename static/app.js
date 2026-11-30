@@ -142,8 +142,12 @@ const els = {
     ignoreFootnoteSwitch: document.getElementById('ignore-footnote-switch'),
     ignoreAsideSwitch: document.getElementById('ignore-aside-switch'),
     pdfBatchSizeInput: document.getElementById('pdf-batch-size-input'),
+    parsingJsonOverrides: document.getElementById('parsing-json-overrides'),
+    parsingJsonOverridesError: document.getElementById('parsing-json-overrides-error'),
     taskTemplate: document.getElementById('task-item-template')
 };
+
+const PARSING_JSON_BLOCKED_KEYS = new Set(['file', 'image', 'modelId']);
 
 async function initializeApp() {
     pdfjsLib.GlobalWorkerOptions.workerSrc = '/static/vendor/pdfjs/pdf.worker.bootstrap.mjs';
@@ -242,6 +246,14 @@ function setupEventListeners() {
     els.pdfBatchSizeInput?.addEventListener('input', handlePdfBatchSizeInput);
     ['change', 'blur'].forEach((eventName) => {
         els.pdfBatchSizeInput?.addEventListener(eventName, syncPdfBatchSizeSetting);
+    });
+    els.parsingJsonOverrides?.addEventListener('input', () => {
+        if (els.parsingJsonOverrides?.getAttribute('aria-invalid') === 'true') {
+            validateParsingJsonOverrides({ announce: false });
+        }
+    });
+    els.parsingJsonOverrides?.addEventListener('blur', () => {
+        validateParsingJsonOverrides({ announce: true });
     });
 
     document.querySelectorAll('.task-tab').forEach((button) => {
@@ -2896,6 +2908,80 @@ function startMarkdownEdit() {
     editor.focus();
 }
 
+function setParsingJsonOverridesError(message = '') {
+    if (!els.parsingJsonOverridesError) return;
+    const textValue = String(message || '').trim();
+    els.parsingJsonOverridesError.hidden = !textValue;
+    els.parsingJsonOverridesError.textContent = textValue;
+}
+
+function parseParsingJsonOverridesText(rawText, { allowEmpty = true } = {}) {
+    const textValue = String(rawText ?? '').trim();
+    if (!textValue) {
+        if (!allowEmpty) {
+            throw new Error(t('高级参数 JSON 不能为空'));
+        }
+        return {};
+    }
+    let parsed;
+    try {
+        parsed = JSON.parse(textValue);
+    } catch (error) {
+        throw new Error(t('高级参数 JSON 格式无效'));
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error(t('高级参数必须是 JSON 对象'));
+    }
+    const cleaned = {};
+    for (const [key, value] of Object.entries(parsed)) {
+        if (PARSING_JSON_BLOCKED_KEYS.has(key)) continue;
+        cleaned[key] = value;
+    }
+    return cleaned;
+}
+
+function validateParsingJsonOverrides({ announce = true } = {}) {
+    if (!els.parsingJsonOverrides) return true;
+    try {
+        parseParsingJsonOverridesText(els.parsingJsonOverrides.value);
+        els.parsingJsonOverrides.removeAttribute('aria-invalid');
+        if (announce) setParsingJsonOverridesError('');
+        return true;
+    } catch (error) {
+        els.parsingJsonOverrides.setAttribute('aria-invalid', 'true');
+        if (announce) setParsingJsonOverridesError(error.message || t('高级参数 JSON 格式无效'));
+        return false;
+    }
+}
+
+function getParsingJsonOverrides({ requiredValid = true } = {}) {
+    if (!els.parsingJsonOverrides) return {};
+    try {
+        const overrides = parseParsingJsonOverridesText(els.parsingJsonOverrides.value);
+        els.parsingJsonOverrides.removeAttribute('aria-invalid');
+        setParsingJsonOverridesError('');
+        return overrides;
+    } catch (error) {
+        els.parsingJsonOverrides.setAttribute('aria-invalid', 'true');
+        setParsingJsonOverridesError(error.message || t('高级参数 JSON 格式无效'));
+        if (requiredValid) throw error;
+        return {};
+    }
+}
+
+function appendParsingFormValue(formData, key, value) {
+    if (value === undefined || value === null) return;
+    if (typeof value === 'boolean' || typeof value === 'number') {
+        formData.append(key, String(value));
+        return;
+    }
+    if (typeof value === 'string') {
+        formData.append(key, value);
+        return;
+    }
+    formData.append(key, JSON.stringify(value));
+}
+
 function currentParsingSettingsSnapshot() {
     const markdownIgnoreLabels = [];
     if (els.ignoreNumberSwitch?.checked) markdownIgnoreLabels.push('number');
@@ -2903,6 +2989,12 @@ function currentParsingSettingsSnapshot() {
     if (els.ignoreHeaderSwitch?.checked) markdownIgnoreLabels.push('header', 'header_image');
     if (els.ignoreFooterSwitch?.checked) markdownIgnoreLabels.push('footer', 'footer_image');
     if (els.ignoreAsideSwitch?.checked) markdownIgnoreLabels.push('aside_text');
+    let jsonOverrides = {};
+    try {
+        jsonOverrides = parseParsingJsonOverridesText(els.parsingJsonOverrides?.value || '');
+    } catch (_error) {
+        jsonOverrides = {};
+    }
     return {
         useLayoutDetection: true,
         useChartRecognition: Boolean(els.chartRecognitionSwitch?.checked),
@@ -2911,7 +3003,8 @@ function currentParsingSettingsSnapshot() {
         useSealRecognition: Boolean(els.sealRecognitionSwitch?.checked),
         formatBlockContent: true,
         showFormulaNumber: Boolean(els.formulaNumberSwitch?.checked),
-        markdownIgnoreLabels
+        markdownIgnoreLabels,
+        ...jsonOverrides
     };
 }
 
@@ -2947,6 +3040,11 @@ function createBenchmarkSnapshot(task, model, startedAt = Date.now()) {
 async function processTask(task, { confirmCompleted = true } = {}) {
     if (!task || isProcessing || processingTaskId) return false;
     if (confirmCompleted && task.status === 'completed' && !confirm(t('这个任务已经解析完成，要重新解析吗？'))) return;
+    if (!validateParsingJsonOverrides({ announce: true })) {
+        alert(t('请先修正高级参数 JSON'));
+        els.parsingJsonOverrides?.focus();
+        return false;
+    }
 
     const abortController = new AbortController();
     activeOcrAbortController = abortController;
@@ -3272,6 +3370,10 @@ async function callOCR(batch, task, signal = activeOcrAbortController?.signal) {
     formData.append('showFormulaNumber', String(Boolean(parsingSettings.showFormulaNumber)));
     formData.append('markdownIgnoreLabels', JSON.stringify(ignoreLabels));
     formData.append('modelId', model.id);
+    const jsonOverrides = getParsingJsonOverrides({ requiredValid: true });
+    for (const [key, value] of Object.entries(jsonOverrides)) {
+        appendParsingFormValue(formData, key, value);
+    }
 
     if (model.id === 'unlimited-ocr' && model.managed !== false) {
         formData.append('backend', selectedUnlimitedOcrBackend);
@@ -3553,6 +3655,11 @@ function updateActionState(task) {
         if (control) control.disabled = parsingSettingsLocked
             || (control !== els.pdfBatchSizeInput && getSelectedModel().capabilities?.layoutOptions === false);
     });
+    // Advanced JSON is for extra OCRRequest fields (e.g. maxPixels); keep editable
+    // even when layout checkbox options are unavailable for the selected model.
+    if (els.parsingJsonOverrides) {
+        els.parsingJsonOverrides.disabled = parsingSettingsLocked;
+    }
     if (els.modelSelect) {
         els.modelSelect.disabled = isProcessing || Boolean(processingTaskId) || modelSwitchInFlight || isModelRuntimeSwitching();
     }
